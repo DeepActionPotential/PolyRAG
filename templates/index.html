@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>RAG Pipeline – Dark UI</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+</head>
+
+<body>
+<div id="container">
+
+    <header>
+        <h1>RAG Knowledge System</h1>
+        <p class="subtitle">Upload → Ingest → Ask Questions</p>
+    </header>
+
+    <!-- ---------------- UPLOAD AREA ---------------- -->
+    <section class="panel">
+        <h2>Upload Files</h2>
+        <input id="fileUpload" type="file" multiple />
+        <button onclick="uploadFiles()">Upload</button>
+
+        <div id="uploadedList"></div>
+    </section>
+
+    <!-- ---------------- INGEST AREA ---------------- -->
+    <section class="panel">
+        <h2>Ingest Uploaded Files</h2>
+        <textarea id="ingestText" placeholder="Optional additional text..."></textarea>
+        <button onclick="startIngestion()">Start Ingestion</button>
+
+        <div id="ingestStatus" class="status-box">
+            <p>Status: <span id="statusText">Idle</span></p>
+            <p>Progress: <span id="statusPercent">0%</span></p>
+            <div class="progressBarOuter">
+                <div id="progressBar"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ---------------- CHAT AREA ---------------- -->
+    <section class="panel">
+        <h2>Ask the Knowledge Base</h2>
+
+        <div id="chatBox"></div>
+
+        <div id="chatInputArea">
+            <input id="chatInput" type="text" placeholder="Ask a question..." />
+            <button onclick="sendChat()">Send</button>
+        </div>
+    </section>
+
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>

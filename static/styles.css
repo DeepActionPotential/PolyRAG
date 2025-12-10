@@ -1,0 +1,109 @@
+/* GENERAL DARK THEME */
+body {
+    background-color: #111;
+    color: #eee;
+    font-family: Arial, sans-serif;
+    margin: 0;
+}
+
+#container {
+    width: 80%;
+    max-width: 900px;
+    margin: auto;
+    padding: 20px;
+}
+
+header {
+    text-align: center;
+    margin-bottom: 25px;
+}
+
+.subtitle {
+    color: #999;
+    font-size: 14px;
+}
+
+/* PANELS */
+.panel {
+    background: #1c1c1c;
+    padding: 18px;
+    margin-bottom: 22px;
+    border-radius: 8px;
+    border: 1px solid #333;
+}
+
+h2 {
+    color: #66aaff;
+}
+
+/* BUTTONS */
+button {
+    padding: 10px 18px;
+    border: none;
+    background: #0077ff;
+    color: #fff;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+button:hover {
+    background: #3399ff;
+}
+
+/* TEXTAREAS */
+textarea, input[type="text"] {
+    width: 100%;
+    background-color: #222;
+    color: #eee;
+    border: 1px solid #444;
+    border-radius: 6px;
+    padding: 8px;
+}
+
+/* STATUS */
+.status-box {
+    margin-top: 15px;
+    color: #ccc;
+}
+
+.progressBarOuter {
+    width: 100%;
+    height: 12px;
+    background: #333;
+    border-radius: 6px;
+    margin-top: 6px;
+}
+
+#progressBar {
+    width: 0%;
+    height: 100%;
+    background: #0077ff;
+    border-radius: 6px;
+}
+
+/* CHAT BOX */
+#chatBox {
+    height: 280px;
+    overflow-y: auto;
+    background: #161616;
+    border: 1px solid #333;
+    border-radius: 6px;
+    padding: 10px;
+    margin-bottom: 10px;
+}
+
+.chat-msg-user {
+    color: #66bbff;
+    margin-bottom: 10px;
+}
+
+.chat-msg-bot {
+    color: #aaffaa;
+    margin-bottom: 15px;
+}
+
+#chatInputArea {
+    display: flex;
+    gap: 10px;
+}
