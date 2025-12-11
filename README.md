@@ -54,21 +54,10 @@ After running the system, the interface appears as shown below.
 
 ![UI Screenshot](demo/2.png)
 
-### Upload & Ingest Documents
+### Chat
 
 ![UI Screenshot](demo/3.png)
 
-### Live System Logs
-
-![UI Screenshot](demo/4.png)
-
-### Streaming RAG Answers
-
-![UI Screenshot](demo/5.png)
-
-### Completed Ingestion + Interacting with Knowledge
-
-![UI Screenshot](demo/6.png)
 
 ---
 
