@@ -15,7 +15,8 @@ from services.embedding_service import EmbeddingService
 from services.index_service import FaissIndexManager
 from services.llm_service import GeminiLLMAgent
 from services.ocr_service import DoctrTextExtractor
-from services.callbacks import PipelineCallback
+from cores.callbacks import PipelineCallback
+from services.transcription_service import TranscriptionService
 
 # Schemas
 from schemas.input_schemas import TextChunks, TextChunk
@@ -42,19 +43,27 @@ class PipelineManager:
         # Core services
         self.cleaner = TextCleaner(lowercase=True)
 
+        # Load OCR model (Doctr)
         doctr_model = ocr_predictor(pretrained=True)
         self.ocr_service = DoctrTextExtractor(doctr_model)
 
+        # Create ONE transcription service for the entire system
+        self.transcription_service = TranscriptionService(model_size="small")
+
+        # InputManager now receives BOTH OCR + Transcription Service
         self.input_manager = InputManager(
             ocr_service=self.ocr_service,
+            transcription_service=self.transcription_service,
+            chunk_size=150,
             callbacks=self.callbacks,
         )
 
+        # Embedding + Index
         self.embedder = EmbeddingService(callbacks=self.callbacks)
-
         self.index = FaissIndexManager(dim=faiss_dim)
         self.index_path = faiss_index_path
 
+        # LLM agent
         self.llm = GeminiLLMAgent(
             model_name=llm_model_name,
             api_key=google_api_key,
@@ -73,6 +82,7 @@ class PipelineManager:
         else:
             print("[PipelineManager] Creating new FAISS index...")
             self.index.create_new_index()
+
 
     # -------------------------------------------------------
     # CALLBACK HELPERS (sync)

@@ -312,7 +312,7 @@
 
     <!-- SIDEBAR -->
     <div class="sidebar" id="sidebar">
-      <h1>LobeHub</h1>
+      <h1>PolyRAG</h1>
 
       <!-- collapse -->
       <button id="collapseBtn" class="collapse-btn" title="Collapse sidebar">◀</button>
@@ -327,8 +327,8 @@
       <div class="card">
         <h2 class="muted mb-2">2. Database</h2>
         <div style="display:flex; gap:10px;">
-          <button onclick="saveDatabase()" id="saveDbBtn" class="btn" style="flex:1;">💾 Save</button>
-          <button onclick="document.getElementById('dbInput').click()" id="loadDbBtn" class="btn" style="flex:1;">📂 Load</button>
+          <button onclick="saveDatabase()" id="saveDbBtn" class="btn" style="flex:1;">Save</button>
+          <button onclick="document.getElementById('dbInput').click()" id="loadDbBtn" class="btn" style="flex:1;">Load</button>
         </div>
         <input type="file" id="dbInput" onchange="loadDatabase()" class="hidden" accept=".bin,.json" />
         <div id="dbMessage" aria-live="polite"></div>
@@ -406,18 +406,15 @@
     const progressText = document.getElementById('progressText');
     const doneMsg = document.getElementById('doneMsg');
 
-    // LOGS
     const logsContainer = document.getElementById('logsContainer');
     const logsToggleArrow = document.getElementById('logsToggleArrow');
     let logsCollapsed = false;
-    let logsBuffer = []; // keep for download
+    let logsBuffer = [];
 
-    // initial visuals
     progressBar.style.width = "0%";
     progressText.innerText = "0%";
     doneMsg.style.display = "none";
 
-    // collapse sidebar -> show floating button & nudge main
     collapseBtn.addEventListener("click", () => {
       sidebar.classList.add("collapsed");
       openSidebarBtn.classList.add("show");
@@ -425,7 +422,6 @@
       addLog("Sidebar collapsed", "info");
     });
 
-    // open sidebar
     openSidebarBtn.addEventListener("click", () => {
       sidebar.classList.remove("collapsed");
       openSidebarBtn.classList.remove("show");
@@ -433,7 +429,6 @@
       addLog("Sidebar opened", "info");
     });
 
-    // show DB sidebar messages
     function setDbMessage(text, level = "info", timeout = 4500) {
       dbMessageEl.className = "";
       dbMessageEl.style.opacity = "1";
@@ -454,24 +449,18 @@
       }
     }
 
-    /* -----------------------------
-       SYSTEM LOGS HELPERS
-    ------------------------------*/
     function addLog(message, level = "info") {
       try {
         const ts = new Date();
         const time = ts.toLocaleTimeString();
         const entry = document.createElement('div');
         entry.className = `log-entry log-${level}`;
-        entry.innerHTML = `<div class="log-time">${time}</div><div class="log-text">${escapeHtml(String(message))}</div>`;
+        entry.innerHTML =
+          `<div class="log-time">${time}</div><div class="log-text">${escapeHtml(String(message))}</div>`;
         logsContainer.appendChild(entry);
-        // keep a text buffer for optional download
         logsBuffer.push(`[${time}] ${message}`);
-        // auto-scroll
         logsContainer.scrollTop = logsContainer.scrollHeight;
-      } catch (e) {
-        console.error("addLog error", e);
-      }
+      } catch (e) { console.error("addLog error", e); }
     }
 
     function clearLogs() {
@@ -490,19 +479,15 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `lobehub-logs-${new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')}.txt`;
+      a.download = `logs-${new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')}.txt`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
     }
 
-    // simple text escape for log HTML
-    function escapeHtml(s) {
-      return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-    }
+    function escapeHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
-    // EventSource + core logic (unchanged)
     const chatContainer=document.getElementById('chatContainer');
     let currentChatId=null;
     let currentJobId=null;
@@ -515,19 +500,11 @@
     };
 
     function handleServerEvent(data){
-      const{type,payload}=data;
+      const {type, payload}=data;
 
-      // capture some server events into system logs
-      if (type === 'log') {
-        // payload expected: { message: "..." }
-        addLog(payload?.message || JSON.stringify(payload), "info");
-      }
-      if (type === 'stage_start') {
-        addLog(`Stage start: ${payload?.stage || JSON.stringify(payload)}`, "info");
-      }
-      if (type === 'stage_end') {
-        addLog(`Stage end: ${payload?.stage || JSON.stringify(payload)}`, "info");
-      }
+      if (type === 'log') addLog(payload?.message || JSON.stringify(payload), "info");
+      if (type === 'stage_start') addLog(`Stage start: ${payload?.stage}`, "info");
+      if (type === 'stage_end') addLog(`Stage end: ${payload?.stage}`, "info");
 
       if(type==='progress'){
         progressContainer.style.display = "block";
@@ -540,6 +517,28 @@
           setTimeout(()=>{ doneMsg.style.display="block"; addLog("Ingestion completed", "success"); }, 300);
         }
       }
+
+      /* ------------------------------------------------------
+         NEW EVENTS (Option A)
+      ------------------------------------------------------ */
+
+      if (type === "page_start") {
+        addLog(`Page ${payload.page}: start`, "info");
+      }
+
+      if (type === "page_text") {
+        addLog(`Page ${payload.page}: embedded text extracted (${payload.chars} chars)`, "info");
+      }
+
+      if (type === "page_ocr") {
+        addLog(`Page ${payload.page}: OCR extracted (${payload.chars} chars)`, "info");
+      }
+
+      if (type === "page_done") {
+        addLog(`Page ${payload.page}: processing complete`, "success");
+      }
+
+      /* ------------------------------------------------------ */
 
       if(type==='job_accepted' && payload && payload.action === 'ingest') {
         progressContainer.style.display = "block";
@@ -574,13 +573,11 @@
       }
     }
 
-    // UPLOAD+INGEST (unchanged behavior)
     async function uploadAndIngest(){
       const fileInput=document.getElementById('fileInput');
       if(fileInput.files.length===0) return alert("Select files first.");
       const formData=new FormData();
       for(const file of fileInput.files) formData.append("files",file);
-
       try{
         addLog(`Uploading ${fileInput.files.length} file(s)...`, "info");
         const resp=await fetch('/api/upload',{method:'POST',body:formData});
@@ -597,7 +594,6 @@
       }
     }
 
-    // SEND QUERY
     async function sendQuery(){
       const input=document.getElementById('userQuery');
       const question=input.value.trim();
@@ -607,7 +603,10 @@
       createAIMessagePlaceholder();
       try{
         addLog(`Asking question: ${question}`, "info");
-        const resp=await fetch('/api/ask',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question:question,k:5}) });
+        const resp=await fetch('/api/ask',{
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({question:question,k:5})
+        });
         const data=await resp.json();
         currentJobId=data.job_id;
       }catch(err){
@@ -617,7 +616,6 @@
       }
     }
 
-    // SAVE DB
     async function saveDatabase(){
       setDbMessage("Saving database...", "info", 0);
       addLog("Saving database...", "info");
@@ -626,7 +624,8 @@
         if(!resp.ok){ const data=await resp.json(); throw new Error(data.error||"Save failed"); }
         const blob=await resp.blob();
         const url=window.URL.createObjectURL(blob);
-        const a=document.createElement('a'); a.href=url; a.download="rag_database.zip"; document.body.appendChild(a); a.click();
+        const a=document.createElement('a'); a.href=url; a.download="rag_database.zip";
+        document.body.appendChild(a); a.click();
         window.URL.revokeObjectURL(url);
         setDbMessage("Database saved — download started.", "success", 5000);
         addLog("Database saved — download started.", "success");
@@ -637,7 +636,6 @@
       }
     }
 
-    // LOAD DB
     async function loadDatabase(){
       const dbInput=document.getElementById('dbInput');
       if(dbInput.files.length===0) return setDbMessage("Select DB file first", "error", 3000);
@@ -647,8 +645,10 @@
       try{
         const resp=await fetch('/api/database/load',{method:'POST',body:formData});
         const data=await resp.json();
-        if(resp.ok){ setDbMessage(`Database loaded (${data.file_count} files).`, "success", 5000); addLog(`Database loaded (${data.file_count} files).`, "success"); }
-        else { throw new Error(data.error || "Load failed"); }
+        if(resp.ok){
+          setDbMessage(`Database loaded (${data.file_count} files).`, "success", 5000);
+          addLog(`Database loaded (${data.file_count} files).`, "success");
+        } else { throw new Error(data.error || "Load failed"); }
       }catch(err){
         console.error(err.message);
         setDbMessage("Load failed: " + err.message, "error", 7000);
@@ -657,12 +657,14 @@
       dbInput.value='';
     }
 
-    // Chat UI helpers
     function addMessageToUI(role,text){
       const div=document.createElement('div'); div.className="msg-row";
       const avatarHTML = role==='user' ? `<div class="avatar">You</div>` : `<div class="avatar">AI</div>`;
       const bubbleClass = role==='user' ? "bubble user" : "bubble";
-      div.innerHTML = `${avatarHTML}<div class="${bubbleClass}"><div class="prose-invert text-sm">${marked.parse(text)}</div></div>`;
+      div.innerHTML =
+        `${avatarHTML}<div class="${bubbleClass}">
+           <div class="prose-invert text-sm">${marked.parse(text)}</div>
+         </div>`;
       chatContainer.appendChild(div);
       chatContainer.scrollTop=chatContainer.scrollHeight;
     }
@@ -670,14 +672,22 @@
     function createAIMessagePlaceholder(){
       const id="msg-"+Date.now(); currentChatId=id;
       const div=document.createElement('div'); div.className="msg-row";
-      div.innerHTML=`<div class="avatar">AI</div><div class="bubble"><div id="${id}" class="typing-cursor"></div><div id="${id}-refs" class="mt-2 text-xs text-gray-500 hidden"></div></div>`;
-      chatContainer.appendChild(div); chatContainer.scrollTop=chatContainer.scrollHeight;
+      div.innerHTML=
+        `<div class="avatar">AI</div>
+         <div class="bubble">
+           <div id="${id}" class="typing-cursor"></div>
+           <div id="${id}-refs" class="mt-2 text-xs text-gray-500 hidden"></div>
+         </div>`;
+      chatContainer.appendChild(div);
+      chatContainer.scrollTop=chatContainer.scrollHeight;
     }
 
     let currentBuffer="";
     function appendTokenToChat(token){
-      if(!currentChatId) return; currentBuffer+=token;
-      const el=document.getElementById(currentChatId); if (el) el.innerHTML=marked.parse(currentBuffer);
+      if(!currentChatId) return;
+      currentBuffer+=token;
+      const el=document.getElementById(currentChatId);
+      if (el) el.innerHTML=marked.parse(currentBuffer);
       chatContainer.scrollTop=chatContainer.scrollHeight;
     }
 
@@ -689,16 +699,17 @@
         refDiv.classList.remove("hidden");
         refDiv.innerHTML="<strong>Sources:</strong> "+references.join(", ");
       }
-      currentChatId=null; currentBuffer="";
+      currentChatId=null;
+      currentBuffer="";
     }
 
-    // Accessibility: hide floating open button if sidebar visible on resize
     window.addEventListener("resize", () => {
       if (!sidebar.classList.contains("collapsed")) {
         openSidebarBtn.classList.remove("show");
         appShell.classList.remove("sidebar-hidden");
       }
     });
-  </script>
+</script>
+
 </body>
 </html>
