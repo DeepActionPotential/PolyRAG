@@ -18,7 +18,8 @@
       --border-soft: rgba(255,255,255,0.05);
       --muted: #bfbfbf;
       --white: #ffffff;
-      --log-green: #8ef28a;
+      --success: #6ee56e;
+      --error: #ff6b6b;
     }
 
     html, body {
@@ -38,6 +39,11 @@
       display:flex;
       width:100%;
       height:100vh;
+      transition: margin-left 0.25s ease;
+    }
+    /* when sidebar hidden, nudge main so floating button sits in reserved area */
+    .app-shell.sidebar-hidden {
+      margin-left: 48px;
     }
 
     /* Sidebar */
@@ -48,12 +54,64 @@
       display:flex;
       flex-direction:column;
       border-right: 1px solid var(--border-strong);
+      transition: width 0.25s ease, padding 0.25s ease, opacity 0.2s ease;
+      overflow:hidden;
+      position:relative;
     }
+    .sidebar.collapsed {
+      width: 0 !important;
+      padding: 0 !important;
+      border-right: none;
+      opacity: 0;
+    }
+
+    /* Collapse button top-right */
+    .collapse-btn {
+      position:absolute;
+      right:12px;
+      top:14px;
+      width:28px;
+      height:28px;
+      background:black;           /* black fill */
+      color:white;               /* white text */
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      border-radius:6px;
+      border:1px solid white;    /* white border */
+      cursor:pointer;
+      font-size:14px;
+      z-index:20;
+    }
+
+    .collapse-btn:hover { background:#0b0b0b; }
+
+    /* Floating reopen button (mini) */
+    .floating-open-btn {
+      position:fixed;
+      top:14px;
+      left:12px;
+      width:34px;
+      height:34px;
+      background:black;          /* black fill */
+      color:white;               /* white text */
+      border-radius:8px;
+      border:1px solid white;    /* white border */
+      cursor:pointer;
+      display:none;
+      align-items:center;
+      justify-content:center;
+      z-index:9999;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+    }
+    .floating-open-btn.show { display:flex; }
+    .floating-open-btn:hover { background:#0b0b0b; }
 
     .sidebar h1 {
       font-size: 17px;
       font-weight:700;
       margin-bottom: 14px;
+      padding-right:34px;
     }
 
     .card {
@@ -69,23 +127,24 @@
       font-size: 13px;
     }
 
-    /* White buttons */
+    /* Buttons: black fill, white text, white border */
     .btn {
       width:100%;
       padding: 10px 14px;
       font-weight:600;
       border-radius:8px;
-      background:white;
-      color:black;
-      border:1px solid #dcdcdc;
+      background:black;          /* black fill */
+      color:white;               /* white text */
+      border:1px solid white;    /* white border */
       cursor:pointer;
       transition:0.12s ease;
     }
-    .btn:hover {
-      background:#e5e5e5;
-    }
+    .btn:hover { background:#0a0a0a; }
 
-    /* Custom file box */
+    /* small "ghost" style (used as pair) keeps same style but slightly lighter border */
+    .btn.ghost { background:black; border-color:rgba(255,255,255,0.9); }
+
+    /* File input */
     .custom-file {
       width:100%;
       padding:10px;
@@ -96,22 +155,16 @@
       font-size:14px;
     }
 
-    /* Log area */
-    #logArea {
-      background:#0a0a0a;
-      border:1px solid var(--border-soft);
-      padding:10px;
-      border-radius:8px;
-      flex:1;
-      overflow-y:auto;    /* FIX: vertical scroll */
-      overflow-x:hidden;
-      color: var(--log-green);
-      font-size:12px;
-      display:flex;
-      flex-direction:column;
-      scrollbar-color: #333 #000;
-      scrollbar-width: thin;
+    /* DB message area */
+    #dbMessage {
+      margin-top:8px;
+      font-size:13px;
+      min-height:18px;
+      color:var(--muted);
+      display:block;
     }
+    #dbMessage.success { color: var(--success); }
+    #dbMessage.error { color: var(--error); }
 
     /* Chat area */
     .main {
@@ -185,14 +238,12 @@
       width:48px; height:48px;
       display:flex; align-items:center; justify-content:center;
       border-radius:8px;
-      background:white;
-      border:1px solid #ccc;
+      background:black;          /* black fill */
+      border:1px solid white;    /* white border */
+      color:white;
       cursor:pointer;
     }
-
-    .send svg {
-      color:black; /* icon color black */
-    }
+    .send svg { color:white; }
 
     /* Typing cursor */
     @keyframes pulse-glow { 0%,100%{opacity:1} 50%{opacity:0.4} }
@@ -204,18 +255,28 @@
     }
 
     @media (max-width:900px){
-      .sidebar { display:none; }
+      .sidebar {
+        position:absolute;
+        z-index:10;
+        height:100%;
+      }
     }
   </style>
 </head>
 
 <body>
 
-  <div class="app-shell">
+  <!-- FLOATING REOPEN BUTTON (mini) -->
+  <button id="openSidebarBtn" class="floating-open-btn" title="Open sidebar">▶</button>
+
+  <div class="app-shell" id="appShell">
 
     <!-- SIDEBAR -->
-    <div class="sidebar">
+    <div class="sidebar" id="sidebar">
       <h1>RAG Pipeline</h1>
+
+      <!-- COLLAPSE BUTTON TOP-RIGHT -->
+      <button id="collapseBtn" class="collapse-btn" title="Collapse sidebar">◀</button>
 
       <div class="card">
         <h2 class="muted mb-2">1. Knowledge Base</h2>
@@ -228,26 +289,32 @@
       <div class="card">
         <h2 class="muted mb-2">2. Database Controls</h2>
         <div style="display:flex; gap:10px;">
-          <button onclick="saveDatabase()" class="btn" style="flex:1;">💾 Save DB</button>
-          <button onclick="document.getElementById('dbInput').click()" class="btn" style="flex:1;">📂 Load DB</button>
+          <button onclick="saveDatabase()" id="saveDbBtn" class="btn" style="flex:1;">💾 Save DB</button>
+          <button onclick="document.getElementById('dbInput').click()" id="loadDbBtn" class="btn" style="flex:1;">📂 Load DB</button>
         </div>
         <input type="file" id="dbInput" onchange="loadDatabase()" class="hidden" accept=".bin,.json">
+        <!-- DB message -->
+        <div id="dbMessage" aria-live="polite"></div>
       </div>
 
-      <div class="card" style="flex:1; display:flex; flex-direction:column;">
-        <h2 class="muted mb-2">System Logs</h2>
+      <div class="card">
+        <h2 class="muted mb-2">Progress</h2>
 
-        <div id="progressContainer" class="hidden mb-2">
-          <div style="display:flex; justify-content:space-between; font-size:12px;">
-            <span class="muted">Processing...</span>
+        <div id="progressContainer" class="hidden">
+          <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:6px;">
+            <span class="muted">Working...</span>
             <span id="progressText" class="muted">0%</span>
           </div>
+
           <div style="width:100%; background:#1a1a1a; border-radius:999px; height:8px;">
             <div id="progressBar" style="width:0%; height:100%; background:white; border-radius:999px;"></div>
           </div>
-        </div>
 
-        <div id="logArea">Checking server connection...</div>
+          <!-- DONE MESSAGE -->
+          <div id="doneMsg" style="margin-top:6px; font-size:12px; color:var(--success); display:none;">
+            ✓ Completed
+          </div>
+        </div>
       </div>
     </div>
 
@@ -264,17 +331,14 @@
 
       <!-- COMPOSER -->
       <div class="composer">
-
-        <!-- REMOVED THE BUTTON AS REQUESTED -->
-
         <textarea id="userQuery"
           placeholder="Ask a question about your documents..."
-          onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();sendQuery();}"
-        ></textarea>
+          onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();sendQuery();}">
+        </textarea>
 
-        <button class="send" onclick="sendQuery()">
+        <button class="send" onclick="sendQuery()" title="Send">
           <svg xmlns="http://www.w3.org/2000/svg" fill="none"
-               viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" width="20">
+               viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" width="20" height="20">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/>
           </svg>
         </button>
@@ -283,13 +347,56 @@
 
   </div>
 
-  <!-- LOGIC (UNCHANGED) -->
+  <!-- JS -->
   <script>
-    const logArea=document.getElementById('logArea');
+    const sidebar = document.getElementById("sidebar");
+    const collapseBtn = document.getElementById("collapseBtn");
+    const openSidebarBtn = document.getElementById("openSidebarBtn");
+    const appShell = document.getElementById("appShell");
+
+    const dbMessageEl = document.getElementById("dbMessage");
+    const progressContainer = document.getElementById('progressContainer');
+    const progressBar = document.getElementById('progressBar');
+    const progressText = document.getElementById('progressText');
+    const doneMsg = document.getElementById('doneMsg');
+
+    // Toggle collapse
+    collapseBtn.addEventListener("click", () => {
+      sidebar.classList.add("collapsed");
+      openSidebarBtn.classList.add("show");
+      openSidebarBtn.classList.add("show"); // ensure visible
+      appShell.classList.add("sidebar-hidden"); // nudge main area
+    });
+
+    openSidebarBtn.addEventListener("click", () => {
+      sidebar.classList.remove("collapsed");
+      openSidebarBtn.classList.remove("show");
+      appShell.classList.remove("sidebar-hidden");
+    });
+
+    // Helper to show DB messages in sidebar
+    function setDbMessage(text, level = "info", timeout = 4500) {
+      dbMessageEl.className = "";
+      dbMessageEl.textContent = text || "";
+      if (level === "success") dbMessageEl.classList.add("success");
+      if (level === "error") dbMessageEl.classList.add("error");
+
+      if (timeout > 0) {
+        setTimeout(() => {
+          // fade out
+          dbMessageEl.style.transition = "opacity 0.25s ease";
+          dbMessageEl.style.opacity = "0";
+          setTimeout(() => {
+            dbMessageEl.textContent = "";
+            dbMessageEl.className = "";
+            dbMessageEl.style.opacity = "";
+          }, 250);
+        }, timeout);
+      }
+    }
+
+    // EventSource & RAG logic (unchanged behavior)
     const chatContainer=document.getElementById('chatContainer');
-    const progressBar=document.getElementById('progressBar');
-    const progressText=document.getElementById('progressText');
-    const progressContainer=document.getElementById('progressContainer');
     let currentChatId=null;
     let currentJobId=null;
 
@@ -303,33 +410,55 @@
     function handleServerEvent(data){
       const{type,payload}=data;
 
-      if(type==='log'||type==='stage_start'){
-        log(`[${type}] ${payload.message||payload.stage}`);
-      }
       if(type==='progress'){
+        // ensure container visible and reset done message
         progressContainer.classList.remove("hidden");
+        doneMsg.style.display="none";
+        progressBar.style.width = "0%"; // ensure smooth
         const pct=Math.round(payload.progress||payload.percent||0);
         progressBar.style.width=pct+"%";
         progressText.innerText=pct+"%";
-        if(pct>=100) setTimeout(()=>progressContainer.classList.add("hidden"),2000);
+        if(pct>=100){
+          // show done message and keep the progress bar visible (user asked "show up normally")
+          setTimeout(()=>{
+            doneMsg.style.display="block";
+          },300);
+        }
       }
+
+      if(type==='job_accepted' && payload && payload.action === 'ingest') {
+        // ensure progress UI is visible at start of ingest
+        progressContainer.classList.remove("hidden");
+        progressBar.style.width = "0%";
+        progressText.innerText = "0%";
+        doneMsg.style.display = "none";
+      }
+
       if(type==='llm_token'){
         appendTokenToChat(payload.token);
       }
+
       if(type==='rag_result'){
         if(data.job_id===currentJobId){
           const el=document.getElementById(currentChatId);
-          el.innerHTML=marked.parse(payload.answer);
+          if (el) el.innerHTML=marked.parse(payload.answer);
           finalizeChat(payload.references);
           currentJobId=null;
         }
       }
+
+      if(type==='job_accepted' && payload && payload.action === 'rag') {
+        // mark currentJobId for rag when a job is accepted
+        currentJobId = data.job_id;
+      }
+
       if(type==='error'){
-        log(`ERROR: ${payload.error}`,'text-red-500');
-        if(currentChatId) appendTokenToChat(`\n\n**Error:** ${payload.error}`);
+        // show small toast in db area as well (non-intrusive)
+        setDbMessage("Error: " + (payload.error || "Unknown"), "error", 6000);
       }
     }
 
+    // UPLOAD + INGEST
     async function uploadAndIngest(){
       const fileInput=document.getElementById('fileInput');
       if(fileInput.files.length===0) return alert("Select files first.");
@@ -337,25 +466,27 @@
       const formData=new FormData();
       for(const file of fileInput.files) formData.append("files",file);
 
-      log("Uploading files...");
       try{
         const resp=await fetch('/api/upload',{method:'POST',body:formData});
         const data=await resp.json();
-        if(!resp.ok) throw new Error(data.error);
+        if(!resp.ok) throw new Error(data.error || "Upload failed");
         currentJobId=data.job_id;
-        log("Upload complete. Job ID: "+currentJobId);
 
-        log("Starting ingestion...");
+        // show start message
+        setDbMessage("Upload complete. Starting ingestion...", "success", 2500);
+
         await fetch('/api/ingest',{
           method:'POST',
           headers:{'Content-Type':'application/json'},
           body:JSON.stringify({job_id:currentJobId})
         });
       }catch(err){
-        log("Error: "+err.message,'text-red-500');
+        console.error(err.message);
+        setDbMessage("Upload failed: " + err.message, "error", 6000);
       }
     }
 
+    // SEND QUERY
     async function sendQuery(){
       const input=document.getElementById('userQuery');
       const question=input.value.trim();
@@ -373,14 +504,15 @@
         });
         const data=await resp.json();
         currentJobId=data.job_id;
-
       }catch(err){
-        log("Network Error: "+err.message,'text-red-500');
+        console.error(err.message);
+        setDbMessage("Request failed: " + err.message, "error", 6000);
       }
     }
 
+    // SAVE DB (shows message)
     async function saveDatabase(){
-      log("Zipping and downloading database...");
+      setDbMessage("Saving database...", "info", 0);
       try{
         const resp=await fetch('/api/database/save',{method:'POST'});
         if(!resp.ok){
@@ -395,38 +527,39 @@
         document.body.appendChild(a);
         a.click();
         window.URL.revokeObjectURL(url);
+
+        setDbMessage("Database saved — download started.", "success", 5000);
       }catch(err){
-        log("Error: "+err.message,'text-red-500');
+        console.error(err.message);
+        setDbMessage("Save failed: " + err.message, "error", 7000);
       }
     }
 
+    // LOAD DB (shows message)
     async function loadDatabase(){
       const dbInput=document.getElementById('dbInput');
-      if(dbInput.files.length===0) return;
+      if(dbInput.files.length===0) return setDbMessage("Select DB file first", "error", 3000);
 
       const formData=new FormData();
       for(const file of dbInput.files) formData.append("files",file);
 
-      log("Uploading database files...");
+      setDbMessage("Uploading database...", "info", 0);
       try{
         const resp=await fetch('/api/database/load',{method:'POST',body:formData});
         const data=await resp.json();
-        if(resp.ok){ log(`Database loaded! (${data.file_count} files)`); }
-        else{ log("Load failed: "+data.error,'text-red-500'); }
+        if(resp.ok){
+          setDbMessage(`Database loaded (${data.file_count} files).`, "success", 5000);
+        } else {
+          throw new Error(data.error || "Load failed");
+        }
       }catch(err){
-        log("Error: "+err.message,'text-red-500');
+        console.error(err.message);
+        setDbMessage("Load failed: " + err.message, "error", 7000);
       }
       dbInput.value='';
     }
 
-    function log(msg,colorClass=''){
-      const div=document.createElement('div');
-      div.className=`mb-1 ${colorClass}`;
-      div.innerText='> '+msg;
-      logArea.appendChild(div);
-      logArea.scrollTop=logArea.scrollHeight;
-    }
-
+    // UI helpers for chat
     function addMessageToUI(role,text){
       const div=document.createElement('div');
       div.className="msg-row";
@@ -470,7 +603,7 @@
       if(!currentChatId) return;
       currentBuffer+=token;
       const el=document.getElementById(currentChatId);
-      el.innerHTML=marked.parse(currentBuffer);
+      if (el) el.innerHTML=marked.parse(currentBuffer);
       chatContainer.scrollTop=chatContainer.scrollHeight;
     }
 
@@ -487,6 +620,14 @@
       currentChatId=null;
       currentBuffer="";
     }
+
+    // Accessibility: hide floating open button if sidebar visible on resize (desktop)
+    window.addEventListener("resize", () => {
+      if (!sidebar.classList.contains("collapsed")) {
+        openSidebarBtn.classList.remove("show");
+        appShell.classList.remove("sidebar-hidden");
+      }
+    });
   </script>
 
 </body>
