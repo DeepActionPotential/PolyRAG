@@ -156,8 +156,8 @@ openai or local LLM provider
 ### Clone the repository
 
 ```bash
-git clone https://github.com/your-org/poly-rag.git
-cd poly-rag
+git clone https://github.com/DeepActionPotential/PolyRAG
+cd PolyRAG
 ```
 
 ### Create a virtual environment
