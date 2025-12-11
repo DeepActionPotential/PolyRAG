@@ -1,0 +1,57 @@
+# ------------------------
+# Core Dependencies
+# ------------------------
+numpy==1.26.4
+Pillow==11.3.0
+python-dotenv==1.0.1
+pydantic==2.12.4
+pydantic-ai==0.3.4
+pydantic-ai-google==0.3.4
+typing-extensions==4.12.2
+
+# ------------------------
+# Flask Backend
+# ------------------------
+flask==3.1.1
+werkzeug==3.1.2
+
+# ------------------------
+# Vector Database
+# ------------------------
+faiss-cpu==1.9.0
+
+# ------------------------
+# Sentence Embeddings
+# ------------------------
+sentence-transformers==3.2.0
+
+# ------------------------
+# PDF + Document Parsing
+# ------------------------
+PyPDF2==3.0.1
+pymupdf==1.26.4
+python-docx==1.1.2
+python-pptx==1.0.2
+
+# ------------------------
+# OCR (Doctr + Torch + CV)
+# ------------------------
+python-doctr==1.9.0
+opencv-python==4.10.0
+torch==2.8.0+cpu
+torchvision==0.23.0+cpu
+
+# ------------------------
+# Whisper Transcription
+# ------------------------
+faster-whisper==1.1.1
+
+# ------------------------
+# Google Gemini LLM
+# ------------------------
+google-generativeai==0.8.3
+
+# ------------------------
+# Upload + Multipart Parsing
+# ------------------------
+python-multipart==1.3.0
