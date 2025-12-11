@@ -1,5 +1,4 @@
 # services/pipeline_manager.py
-
 """
 PipelineManager
 ---------------
@@ -152,6 +151,10 @@ class PipelineManager:
     # GENERATION PIPELINE
     # -------------------------------------------------------
     def answer_question(self, question: str, k: int = 3):
+        """
+        Run the retrieval-augmented generation flow and return an LLMResponse.
+        If the LLM returns an empty string, we treat this as failure.
+        """
 
         self._stage_start("RAG", {"question": question})
         self._log("[PipelineManager] Running retrieval-augmented generation...")
@@ -171,11 +174,18 @@ class PipelineManager:
         self._log("[PipelineManager] Sending prompt to LLM")
         response = self.llm.send_text_prompt(prompt)
 
-        if response:
+        # Validate response content: not None and contains non-whitespace text
+        answer_text = ""
+        try:
+            answer_text = getattr(response, "answer", "") or ""
+        except Exception:
+            answer_text = str(response)
+
+        if response and isinstance(answer_text, str) and answer_text.strip():
             self._stage_end("RAG", {"success": True})
             self._log("[PipelineManager] LLM returned a response")
         else:
             self._stage_end("RAG", {"success": False})
-            self._log("[PipelineManager] LLM returned None")
+            self._log("[PipelineManager] LLM returned empty or invalid response")
 
         return response

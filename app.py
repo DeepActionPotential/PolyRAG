@@ -4,13 +4,15 @@ import uuid
 import json
 import time
 import threading
+import shutil
 from pathlib import Path
 from typing import Dict, Any, Optional, List
 from queue import Empty
 
 from flask import (
     Flask, request, jsonify, Response,
-    send_from_directory, render_template, stream_with_context
+    send_from_directory, render_template, stream_with_context,
+    send_file
 )
 from werkzeug.utils import secure_filename
 
@@ -26,7 +28,12 @@ PROJECT_ROOT = Path(__file__).parent.resolve()
 UPLOAD_DIR = PROJECT_ROOT / "uploads"
 UPLOAD_DIR.mkdir(exist_ok=True)
 
+# Define where the FAISS index will be saved/loaded on disk
+INDEX_DIR = PROJECT_ROOT / "rag_index"
+INDEX_DIR.mkdir(exist_ok=True)
+
 ALLOWED_EXTENSIONS = {"jpg", "jpeg", "png", "mp3", "wav", "m4a", "pdf"}
+DB_EXTENSIONS = {".bin", ".json"} # Extensions allowed for DB loading
 
 # --------------------------------------------------------------------
 # FLASK SETUP
@@ -51,7 +58,7 @@ def get_pipeline_manager() -> PipelineManager:
         if _pipeline_manager is None:
             _pipeline_manager = PipelineManager(
                 faiss_dim=384,
-                faiss_index_path=str(PROJECT_ROOT / "rag_index"),
+                faiss_index_path=str(INDEX_DIR),
                 google_api_key=os.getenv("GOOGLE_API_KEY", None),
                 llm_model_name="gemini-2.5-flash-lite",
                 callbacks=[]  # callbacks added per-job
@@ -65,6 +72,8 @@ def get_pipeline_manager() -> PipelineManager:
 def allowed_file(filename: str) -> bool:
     return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
 
+def allowed_db_file(filename: str) -> bool:
+    return any(filename.endswith(ext) for ext in DB_EXTENSIONS)
 
 # --------------------------------------------------------------------
 # FRONTEND ROUTES
@@ -77,6 +86,77 @@ def index():
 @app.route("/static/<path:filename>")
 def static_files(filename):
     return send_from_directory(app.static_folder, filename)
+
+
+# --------------------------------------------------------------------
+# DATABASE MANAGEMENT (Fixed & Explorer-Enabled)
+# --------------------------------------------------------------------
+@app.route("/api/database/save", methods=["GET", "POST"])
+def api_save_database():
+    """
+    1. Saves the current in-memory index to disk (rag_index folder).
+    2. Zips that folder.
+    3. Sends the Zip to the client (triggering 'Save As' explorer).
+    """
+    pm = get_pipeline_manager()
+    try:
+        # 1. Save to local disk first
+        pm.index.save(str(INDEX_DIR))
+        
+        # 2. Create a zip archive of the INDEX_DIR
+        # This creates 'rag_index_backup.zip' in PROJECT_ROOT
+        archive_base = PROJECT_ROOT / "rag_index_backup"
+        shutil.make_archive(str(archive_base), 'zip', str(INDEX_DIR))
+        
+        zip_path = PROJECT_ROOT / "rag_index_backup.zip"
+        
+        # 3. Send file to browser
+        return send_file(
+            str(zip_path),
+            mimetype='application/zip',
+            as_attachment=True,
+            download_name='rag_database.zip'
+        )
+
+    except Exception as e:
+        print(f"Error saving database: {e}")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/database/load", methods=["POST"])
+def api_load_database():
+    """
+    1. Accepts uploaded DB files (faiss_index.bin, metadata.json).
+    2. Overwrites them in the local rag_index folder.
+    3. Reloads the PipelineManager index from that folder.
+    """
+    pm = get_pipeline_manager()
+    files = request.files.getlist("files")
+    
+    if not files:
+        return jsonify({"error": "No files uploaded"}), 400
+
+    try:
+        # 1. Save uploaded files to INDEX_DIR
+        count = 0
+        for f in files:
+            if allowed_db_file(f.filename):
+                filename = secure_filename(f.filename)
+                save_path = INDEX_DIR / filename
+                f.save(save_path)
+                count += 1
+        
+        if count == 0:
+            return jsonify({"error": "No valid database files (.bin, .json) found"}), 400
+
+        # 2. Reload index from disk
+        pm.index.load(str(INDEX_DIR))
+        
+        return jsonify({"status": "loaded", "file_count": count}), 200
+
+    except Exception as e:
+        print(f"Error loading database: {e}")
+        return jsonify({"error": str(e)}), 500
 
 
 # --------------------------------------------------------------------
@@ -185,22 +265,90 @@ def api_ingest():
 # --------------------------------------------------------------------
 def _run_rag_job(question: str, k: int, job_id: str):
     pm = get_pipeline_manager()
+    # keep existing callbacks for console + SSE
     pm.callbacks = [SSECallback(job_id=job_id), ConsoleCallback()]
 
     try:
+        # get response from pipeline
         response = pm.answer_question(question, k)
 
+        # -- DEBUG: print full repr to server log so we can inspect the object --
+        try:
+            print(f"[DEBUG _run_rag_job] raw response repr: {repr(response)}")
+            # If response is a pydantic model, dump its dict safely:
+            try:
+                rdict = getattr(response, "dict", None)
+                if callable(rdict):
+                    print(f"[DEBUG _run_rag_job] response dict: {response.dict()}")
+            except Exception:
+                pass
+        except Exception:
+            # best-effort; never crash here
+            pass
+
+        # -- DEBUG: broadcast a small debug event (so browser SSE receives it) --
+        EVENT_QUEUE.put({
+            "id": str(uuid.uuid4()),
+            "ts": time.time(),
+            "type": "debug_response",
+            "job_id": job_id,
+            "payload": {"repr": str(repr(response))[:2000]}
+        })
+
+        # Safely extract answer text and references
+        answer_text = ""
+        references = []
+        if response is not None:
+            # prefer `.answer` attribute if present
+            if hasattr(response, "answer"):
+                try:
+                    answer_text = getattr(response, "answer") or ""
+                except Exception:
+                    answer_text = ""
+            else:
+                # fallback to str()
+                try:
+                    answer_text = str(response) or ""
+                except Exception:
+                    answer_text = ""
+
+            # references if present
+            if hasattr(response, "references"):
+                try:
+                    references = getattr(response, "references") or []
+                except Exception:
+                    references = []
+
+        # If answer empty or whitespace -> emit explicit error event (so UI doesn't show blank)
+        if not isinstance(answer_text, str) or not answer_text.strip():
+            # Build helpful error text (include short repr)
+            short_repr = (repr(response)[:200] + "...") if response is not None else "None"
+            err_msg = f"Empty LLM response. Raw: {short_repr}"
+            EVENT_QUEUE.put({
+                "id": str(uuid.uuid4()),
+                "ts": time.time(),
+                "type": "error",
+                "job_id": job_id,
+                "payload": {"error": err_msg}
+            })
+            # Also log to console
+            print(f"[_run_rag_job] {err_msg}")
+            return
+
+        # Otherwise emit successful rag_result
         EVENT_QUEUE.put({
             "id": str(uuid.uuid4()),
             "ts": time.time(),
             "type": "rag_result",
             "job_id": job_id,
             "payload": {
-                "answer": response.answer,
-                "references": response.references
+                "answer": answer_text,
+                "references": references
             }
         })
+
     except Exception as e:
+        # Emit error event if anything else blows up
         EVENT_QUEUE.put({
             "id": str(uuid.uuid4()),
             "ts": time.time(),
@@ -208,6 +356,9 @@ def _run_rag_job(question: str, k: int, job_id: str):
             "job_id": job_id,
             "payload": {"error": str(e)}
         })
+        print(f"[_run_rag_job] Exception: {e}")
+
+
 
 
 @app.route("/api/ask", methods=["POST"])

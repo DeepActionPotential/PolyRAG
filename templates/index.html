@@ -1,56 +1,343 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8" />
-    <title>RAG Pipeline – Dark UI</title>
-    <link rel="stylesheet" href="/static/styles.css" />
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RAG MVP Pipeline</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        /* Custom scrollbar for chat area */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        @keyframes pulse-glow {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .typing-cursor::after {
+            content: '▋';
+            animation: pulse-glow 1s infinite;
+        }
+    </style>
 </head>
+<body class="bg-gray-900 text-gray-100 h-screen flex overflow-hidden">
 
-<body>
-<div id="container">
+    <div class="w-80 bg-gray-800 border-r border-gray-700 flex flex-col p-4">
+        <h1 class="text-xl font-bold mb-6 text-blue-400">RAG Pipeline</h1>
+        
+        <div class="mb-6 p-4 bg-gray-700 rounded-lg border border-gray-600">
+            <h2 class="text-sm font-semibold mb-2 text-gray-300">1. Knowledge Base</h2>
+            <input type="file" id="fileInput" multiple class="block w-full text-sm text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-700 mb-3"/>
+            
+            <button onclick="uploadAndIngest()" id="ingestBtn" class="w-full bg-green-600 hover:bg-green-700 text-white font-medium py-2 px-4 rounded transition">
+                Upload & Ingest
+            </button>
+        </div>
 
-    <header>
-        <h1>RAG Knowledge System</h1>
-        <p class="subtitle">Upload → Ingest → Ask Questions</p>
-    </header>
+        <div class="mb-6 p-4 bg-gray-700 rounded-lg border border-gray-600">
+            <h2 class="text-sm font-semibold mb-2 text-gray-300">2. Database Controls</h2>
+            <div class="flex gap-2">
+                <button onclick="saveDatabase()" class="flex-1 bg-gray-600 hover:bg-gray-500 text-white text-xs font-medium py-2 px-2 rounded transition border border-gray-500">
+                    💾 Save DB (Zip)
+                </button>
+                <button onclick="document.getElementById('dbInput').click()" class="flex-1 bg-gray-600 hover:bg-gray-500 text-white text-xs font-medium py-2 px-2 rounded transition border border-gray-500">
+                    📂 Load DB
+                </button>
+            </div>
+            <input type="file" id="dbInput" multiple class="hidden" onchange="loadDatabase()" accept=".bin,.json">
+        </div>
 
-    <!-- ---------------- UPLOAD AREA ---------------- -->
-    <section class="panel">
-        <h2>Upload Files</h2>
-        <input id="fileUpload" type="file" multiple />
-        <button onclick="uploadFiles()">Upload</button>
+        <div class="flex-1 flex flex-col min-h-0">
+            <h2 class="text-sm font-semibold mb-2 text-gray-300">System Logs</h2>
+            
+            <div id="progressContainer" class="hidden mb-2">
+                <div class="flex justify-between text-xs mb-1">
+                    <span>Processing...</span>
+                    <span id="progressText">0%</span>
+                </div>
+                <div class="w-full bg-gray-600 rounded-full h-2.5">
+                    <div id="progressBar" class="bg-blue-500 h-2.5 rounded-full" style="width: 0%"></div>
+                </div>
+            </div>
 
-        <div id="uploadedList"></div>
-    </section>
-
-    <!-- ---------------- INGEST AREA ---------------- -->
-    <section class="panel">
-        <h2>Ingest Uploaded Files</h2>
-        <textarea id="ingestText" placeholder="Optional additional text..."></textarea>
-        <button onclick="startIngestion()">Start Ingestion</button>
-
-        <div id="ingestStatus" class="status-box">
-            <p>Status: <span id="statusText">Idle</span></p>
-            <p>Progress: <span id="statusPercent">0%</span></p>
-            <div class="progressBarOuter">
-                <div id="progressBar"></div>
+            <div id="logArea" class="flex-1 bg-black rounded p-2 text-xs font-mono text-green-400 overflow-y-auto border border-gray-700">
+                <div class="opacity-50">Checking server connection...</div>
             </div>
         </div>
-    </section>
+    </div>
 
-    <!-- ---------------- CHAT AREA ---------------- -->
-    <section class="panel">
-        <h2>Ask the Knowledge Base</h2>
-
-        <div id="chatBox"></div>
-
-        <div id="chatInputArea">
-            <input id="chatInput" type="text" placeholder="Ask a question..." />
-            <button onclick="sendChat()">Send</button>
+    <div class="flex-1 flex flex-col relative">
+        <div id="chatContainer" class="flex-1 overflow-y-auto p-6 space-y-6 scroll-smooth pb-32">
+            <div class="flex gap-4">
+                <div class="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center flex-shrink-0">AI</div>
+                <div class="bg-gray-800 p-4 rounded-lg rounded-tl-none max-w-3xl border border-gray-700">
+                    <p>Ready. Upload documents to the left or ask a question.</p>
+                </div>
+            </div>
         </div>
-    </section>
 
-</div>
-<script src="/static/app.js"></script>
+        <div class="absolute bottom-0 left-0 right-0 bg-gray-900 border-t border-gray-700 p-4">
+            <div class="max-w-4xl mx-auto relative">
+                <textarea 
+                    id="userQuery" 
+                    rows="1"
+                    class="w-full bg-gray-800 text-white rounded-xl pl-4 pr-12 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none overflow-hidden" 
+                    placeholder="Ask a question about your documents..."
+                    onkeydown="if(event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendQuery(); }"
+                ></textarea>
+                <button onclick="sendQuery()" class="absolute right-2 top-2 p-2 text-blue-400 hover:text-blue-300">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
+                    </svg>
+                </button>
+            </div>
+            <div class="text-center text-xs text-gray-500 mt-2">Powered by Gemini & FAISS</div>
+        </div>
+    </div>
+
+    <script>
+        const logArea = document.getElementById('logArea');
+        const chatContainer = document.getElementById('chatContainer');
+        const progressBar = document.getElementById('progressBar');
+        const progressText = document.getElementById('progressText');
+        const progressContainer = document.getElementById('progressContainer');
+        
+        let currentChatId = null; 
+        let currentJobId = null;
+
+        // --------------------------------------------------------
+        // 1. SSE CONNECTION (Real-time events)
+        // --------------------------------------------------------
+        const evtSource = new EventSource("/api/events");
+
+        evtSource.onmessage = function(event) {
+            if (event.data === ": keepalive") return;
+            const data = JSON.parse(event.data);
+            handleServerEvent(data);
+        };
+
+        function handleServerEvent(data) {
+            const { type, payload } = data;
+
+            if (type === 'log' || type === 'stage_start') {
+                log(`[${type}] ${payload.message || payload.stage}`);
+            }
+
+            if (type === 'progress') {
+                progressContainer.classList.remove('hidden');
+                const pct = Math.round(payload.progress || payload.percent || 0);
+                progressBar.style.width = pct + "%";
+                progressText.innerText = pct + "%";
+                if (pct >= 100) setTimeout(() => progressContainer.classList.add('hidden'), 2000);
+            }
+
+            if (type === 'llm_token') {
+                appendTokenToChat(payload.token);
+            }
+
+            if (type === 'rag_result') {
+                if (data.job_id === currentJobId) {
+                    // Insert the actual answer text
+                    const el = document.getElementById(currentChatId);
+                    el.innerHTML = marked.parse(payload.answer);
+                    finalizeChat(payload.references);
+                    currentJobId = null;
+                }
+            }
+
+            
+            if (type === 'error') {
+                log(`ERROR: ${payload.error}`, 'text-red-500');
+                if (currentChatId) appendTokenToChat(`\n\n**Error:** ${payload.error}`);
+            }
+        }
+
+        // --------------------------------------------------------
+        // 2. API ACTIONS
+        // --------------------------------------------------------
+        
+        async function uploadAndIngest() {
+            const fileInput = document.getElementById('fileInput');
+            if (fileInput.files.length === 0) return alert("Select files first.");
+
+            const formData = new FormData();
+            for (const file of fileInput.files) {
+                formData.append("files", file);
+            }
+
+            log("Uploading files...");
+            
+            try {
+                const resp = await fetch('/api/upload', { method: 'POST', body: formData });
+                const data = await resp.json();
+                if (!resp.ok) throw new Error(data.error);
+                
+                currentJobId = data.job_id;
+                log(`Upload complete. Job ID: ${currentJobId}`);
+                
+                log("Starting ingestion...");
+                await fetch('/api/ingest', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ job_id: currentJobId })
+                });
+            } catch (err) {
+                log(`Error: ${err.message}`, 'text-red-500');
+            }
+        }
+
+        async function sendQuery() {
+            const input = document.getElementById('userQuery');
+            const question = input.value.trim();
+            if (!question) return;
+
+            input.value = '';
+            addMessageToUI('user', question);
+            createAIMessagePlaceholder();
+
+            try {
+                
+                const resp = await fetch('/api/ask', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ question: question, k: 5 })
+                });
+                const data = await resp.json();
+                currentJobId = data.job_id;   // <---- SAVE JOB ID
+
+            } catch (err) {
+                log(`Network Error: ${err.message}`, 'text-red-500');
+            }
+        }
+
+        // --- NEW: Database Functions ---
+
+        async function saveDatabase() {
+            log("Zipping and downloading database...");
+            // Trigger browser download by opening the URL
+            // Using window.open or hidden anchor usually works best for files
+            try {
+                // Fetch blob
+                const resp = await fetch('/api/database/save', { method: 'POST' });
+                if (!resp.ok) {
+                    const data = await resp.json();
+                    throw new Error(data.error || "Save failed");
+                }
+                const blob = await resp.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = "rag_database.zip";
+                document.body.appendChild(a);
+                a.click();
+                window.URL.revokeObjectURL(url);
+                log("Download started.");
+            } catch (err) {
+                log(`Error: ${err.message}`, 'text-red-500');
+            }
+        }
+
+        async function loadDatabase() {
+            const dbInput = document.getElementById('dbInput');
+            if (dbInput.files.length === 0) return;
+
+            const formData = new FormData();
+            for (const file of dbInput.files) {
+                formData.append("files", file);
+            }
+
+            log("Uploading database files...");
+            try {
+                const resp = await fetch('/api/database/load', { method: 'POST', body: formData });
+                const data = await resp.json();
+                if (resp.ok) {
+                    log(`Database loaded! (${data.file_count} files)`);
+                } else {
+                    log(`Load failed: ${data.error}`, 'text-red-500');
+                }
+            } catch (err) {
+                log(`Error: ${err.message}`, 'text-red-500');
+            }
+            
+            // Clear input so change event fires again if same file selected
+            dbInput.value = '';
+        }
+
+        // --------------------------------------------------------
+        // 3. UI HELPERS
+        // --------------------------------------------------------
+
+        function log(msg, colorClass = '') {
+            const div = document.createElement('div');
+            div.className = `mb-1 ${colorClass}`;
+            div.innerText = `> ${msg}`;
+            logArea.appendChild(div);
+            logArea.scrollTop = logArea.scrollHeight;
+        }
+
+        function addMessageToUI(role, text) {
+            const div = document.createElement('div');
+            div.className = "flex gap-4 animate-fade-in";
+            
+            const avatar = role === 'user' 
+                ? `<div class="w-8 h-8 rounded-full bg-gray-600 flex items-center justify-center flex-shrink-0">You</div>`
+                : `<div class="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center flex-shrink-0">AI</div>`;
+
+            const bubbleClass = role === 'user' 
+                ? "bg-gray-700 text-white" 
+                : "bg-gray-800 text-gray-100 border border-gray-700";
+
+            div.innerHTML = `
+                ${avatar}
+                <div class="p-4 rounded-lg ${role === 'user' ? 'rounded-tr-none' : 'rounded-tl-none'} max-w-3xl ${bubbleClass}">
+                    <div class="prose prose-invert text-sm">${marked.parse(text)}</div>
+                </div>
+            `;
+            
+            chatContainer.appendChild(div);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        function createAIMessagePlaceholder() {
+            const id = "msg-" + Date.now();
+            currentChatId = id;
+            
+            const div = document.createElement('div');
+            div.className = "flex gap-4";
+            div.innerHTML = `
+                <div class="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center flex-shrink-0">AI</div>
+                <div class="bg-gray-800 p-4 rounded-lg rounded-tl-none max-w-3xl border border-gray-700 w-full">
+                    <div id="${id}" class="prose prose-invert text-sm typing-cursor"></div>
+                    <div id="${id}-refs" class="mt-2 text-xs text-gray-500 border-t border-gray-700 pt-2 hidden"></div>
+                </div>
+            `;
+            chatContainer.appendChild(div);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        let currentBuffer = "";
+        function appendTokenToChat(token) {
+            if (!currentChatId) return;
+            const el = document.getElementById(currentChatId);
+            currentBuffer += token;
+            el.innerHTML = marked.parse(currentBuffer); 
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        function finalizeChat(references) {
+            if (!currentChatId) return;
+            const el = document.getElementById(currentChatId);
+            el.classList.remove("typing-cursor");
+
+            if (references && references.length > 0) {
+                const refDiv = document.getElementById(`${currentChatId}-refs`);
+                refDiv.classList.remove("hidden");
+                refDiv.innerHTML = "<strong>Sources:</strong> " + references.join(", ");
+            }
+            currentChatId = null;
+            currentBuffer = "";
+        }
+    </script>
 </body>
 </html>
